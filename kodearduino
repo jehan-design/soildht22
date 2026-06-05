@@ -1,0 +1,96 @@
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+#include <DHT.h>
+
+#define DHTPIN 7
+#define DHTTYPE DHT22
+#define SOIL_PIN A0
+#define BUZZER_PIN 9
+
+DHT dht(DHTPIN, DHTTYPE);
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+const float batasSuhuPanas = 35.0;
+
+// smoothing soil
+int bacaSoil() {
+  long total = 0;
+
+  for (int i = 0; i < 10; i++) {
+    total += analogRead(SOIL_PIN);
+    delay(5);
+  }
+
+  return total / 10;
+}
+
+String statusTanah;
+
+void setup() {
+  Serial.begin(9600);
+  dht.begin();
+
+  lcd.init();
+  lcd.backlight();
+
+  pinMode(BUZZER_PIN, OUTPUT);
+  digitalWrite(BUZZER_PIN, LOW);
+}
+
+void loop() {
+
+  float suhu = dht.readTemperature();
+  float kelembapan = dht.readHumidity();
+  int soil = bacaSoil();
+
+  // cek sensor error
+  if (isnan(suhu) || isnan(kelembapan)) {
+    lcd.setCursor(0, 0);
+    lcd.print("DHT ERROR      ");
+
+    Serial.println("DHT ERROR");
+
+    digitalWrite(BUZZER_PIN, LOW);
+    return;
+  }
+
+  // status tanah
+  if (soil > 800) statusTanah = "KERING";
+  else if (soil > 500) statusTanah = "NORMAL";
+  else statusTanah = "BASAH";
+
+  // LCD
+  lcd.setCursor(0, 0);
+  lcd.print("T:");
+  lcd.print(suhu, 1);
+  lcd.print("C H:");
+  lcd.print(kelembapan, 0);
+  lcd.print("%   ");
+
+  lcd.setCursor(0, 1);
+  lcd.print("S:");
+  lcd.print(soil);
+  lcd.print(" ");
+  lcd.print(statusTanah);
+  lcd.print("   ");
+
+  // SERIAL MONITOR
+  Serial.print("Suhu: ");
+  Serial.print(suhu);
+  Serial.print(" C | Hum: ");
+  Serial.print(kelembapan);
+  Serial.print(" % | Soil: ");
+  Serial.print(soil);
+  Serial.print(" (");
+  Serial.print(statusTanah);
+  Serial.println(")");
+
+  // BUZZER SIMPLE ALARM
+  if (suhu >= batasSuhuPanas) {
+    digitalWrite(BUZZER_PIN, HIGH); 
+  } else {
+    digitalWrite(BUZZER_PIN, LOW);
+  }
+
+  delay(300);
+}
